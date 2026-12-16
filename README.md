@@ -22,7 +22,7 @@ Windows: MSVC toolchain. CI builds windows + macos on every push.
 | Parked window | created hidden+unfocused offscreen (`show:false, focus:false`) | `windowless()` + tray |
 | Tray-click popup at tray rect | not yet: reveal activates window in place; tray rect anchoring TBD | tray rect exposed; anchoring TBD |
 | `WM_DISPLAYCHANGE` watcher | implemented (Windows), same message-window pattern | implemented (Windows) |
-| Display-change reveal without activation | **suspect**: only `window.activate_window()` found — probe on apollo pending | `show()` only (no focus call) |
+| Display-change reveal without activation | **FAIL (measured)** | apollo probe: forced 800x600 switch flipped fg to `WinDisplay Rewrite (GPUI spike)` within 1s and it stayed there across both switches. `window.activate_window()` is the only reveal API found. Rune spike under identical stimulus never took fg. |
 | DPI awareness | framework-handled? | framework-handled? |
 | Single-instance | not implemented (no GPUI API; DIY named mutex needed) | built-in `rune::single_instance` |
 | Autostart | DIY `HKCU\Run` registry (windows), stub elsewhere | built-in `rune::login_item` |
@@ -35,6 +35,9 @@ Windows: MSVC toolchain. CI builds windows + macos on every push.
 
 ## Apollo foreground probe
 
-Pending: build on apollo (MSVC), spike tray alive, launch Vanquish,
-force display change, check fg stays `VANQUISH`. The `activate_window()`
-call on the reveal path is the expected failure point.
+Done 2026-12-15: MSVC build on apollo green (nightly auto-installed).
+Forced `ChangeDisplaySettingsEx(800x600)` (rc=0) + restore with Vanquish
+foreground: fg flipped to the spike window within 1s and persisted —
+the `activate_window()` reveal path steals foreground, same failure
+class as Tauri fork.1. Game stayed non-iconic (borderless tolerates
+activation loss; exclusive titles device-lost from this).
