@@ -130,8 +130,10 @@ mod win32_impl {
         unsafe {
             let mut key = windows::Win32::System::Registry::HKEY::default();
             let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().chain(std::iter::once(0)).collect();
-            RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), None, KEY_WRITE, &mut key)
-                .map_err(|e| format!("RegOpenKeyExW failed (code {})", e.0))?;
+            let open_rc = RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), None, KEY_WRITE, &mut key);
+            if open_rc.is_err() {
+                return Err(format!("RegOpenKeyExW failed (code {})", open_rc.0));
+            }
             let name: Vec<u16> = RUN_VALUE.encode_utf16().chain(std::iter::once(0)).collect();
             let result = if enabled {
                 let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -142,7 +144,11 @@ mod win32_impl {
                 windows::Win32::System::Registry::RegDeleteValueW(key, PCWSTR(name.as_ptr()))
             };
             let _ = RegCloseKey(key);
-            result.map_err(|e| format!("registry write failed (code {})", e.0))
+            if result.is_err() {
+                Err(format!("registry write failed (code {})", result.0))
+            } else {
+                Ok(())
+            }
         }
     }
 
@@ -247,7 +253,7 @@ mod win32_impl {
                 TPM_RETURNCMD,
                 pt.x,
                 pt.y,
-                0,
+                Some(0),
                 hwnd,
                 None,
             );
