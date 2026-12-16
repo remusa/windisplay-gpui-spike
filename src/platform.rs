@@ -112,7 +112,7 @@ mod win32_impl {
         unsafe {
             let mut key = windows::Win32::System::Registry::HKEY::default();
             let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().chain(std::iter::once(0)).collect();
-            if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), 0, KEY_READ, &mut key).is_err() {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), None, KEY_READ, &mut key).is_err() {
                 return false;
             }
             let name: Vec<u16> = RUN_VALUE.encode_utf16().chain(std::iter::once(0)).collect();
@@ -130,18 +130,19 @@ mod win32_impl {
         unsafe {
             let mut key = windows::Win32::System::Registry::HKEY::default();
             let subkey: Vec<u16> = RUN_SUBKEY.encode_utf16().chain(std::iter::once(0)).collect();
-            RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), 0, KEY_WRITE, &mut key)
-                .map_err(|e| format!("RegOpenKeyExW: {e}"))?;
+            RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), None, KEY_WRITE, &mut key)
+                .map_err(|e| format!("RegOpenKeyExW failed (code {})", e.0))?;
             let name: Vec<u16> = RUN_VALUE.encode_utf16().chain(std::iter::once(0)).collect();
             let result = if enabled {
                 let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-                let mut val: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain(std::iter::once(0)).collect();
-                RegSetValueExW(key, PCWSTR(name.as_ptr()), 0, REG_SZ, val.as_mut_ptr().cast::<u8>(), (val.len() * 2) as u32)
+                let val: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain(std::iter::once(0)).collect();
+                let bytes = std::slice::from_raw_parts(val.as_ptr().cast::<u8>(), val.len() * 2);
+                RegSetValueExW(key, PCWSTR(name.as_ptr()), None, REG_SZ, Some(bytes))
             } else {
                 windows::Win32::System::Registry::RegDeleteValueW(key, PCWSTR(name.as_ptr()))
             };
             let _ = RegCloseKey(key);
-            result.map_err(|e| format!("registry write: {e}"))
+            result.map_err(|e| format!("registry write failed (code {})", e.0))
         }
     }
 
@@ -217,7 +218,8 @@ mod win32_impl {
                 .take(127)
                 .chain(std::iter::once(0))
                 .collect();
-            data.szTip[..tip.len().min(data.szTip.len())].copy_from_slice(&tip[..tip.len().min(data.szTip.len())]);
+            let n = tip.len().min(data.szTip.len());
+            data.szTip[..n].copy_from_slice(&tip[..n]);
             let _ = Shell_NotifyIconW(windows::Win32::UI::Shell::NIM_ADD, &data);
         }
     }
